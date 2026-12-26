@@ -4,14 +4,28 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-    constructor() {
-        super({
-            jwtFromRequest: ExtractJwt.fromExtractors([(req) => req.cookies?.token]),
-            secretOrKey: process.env.JWT_SECRET || 'your_secret_key',
-        });
-    }
+        constructor() {
+                const secret = process.env.JWT_SECRET;
 
-    async validate(payload: any) {
-        return { userId: payload.userId, email: payload.email };
-    }
+                if (!secret) {
+                        throw new Error('JWT_SECRET chưa được cấu hình');
+                }
+
+                super({
+                        jwtFromRequest: ExtractJwt.fromExtractors([
+                                ExtractJwt.fromAuthHeaderAsBearerToken(),
+                                (request) => request?.cookies?.token ?? null,
+                        ]),
+                        ignoreExpiration: false,
+                        secretOrKey: secret,
+                });
+        }
+
+        async validate(payload: { userId: string; email: string; roleCode: string }) {
+                return {
+                        userId: payload.userId,
+                        email: payload.email,
+                        roleCode: payload.roleCode,
+                };
+        }
 }

@@ -1,9 +1,9 @@
 import {
-        Controller,
-        Post,
         Body,
+        Controller,
         HttpCode,
         HttpStatus,
+        Post,
         UsePipes,
         ValidationPipe,
 } from '@nestjs/common';
@@ -16,23 +16,14 @@ export class AuthUserController {
 
         @Post('login')
         @HttpCode(HttpStatus.OK)
-        @UsePipes(new ValidationPipe({ transform: true }))
+        @UsePipes(
+                new ValidationPipe({
+                        whitelist: true,
+                        forbidNonWhitelisted: true,
+                        transform: true,
+                })
+        )
         async login(@Body() loginDto: LoginDto) {
-                const { accessToken, user } = await this.authUserService.validateUser(loginDto);
-                const { password, ...userWithoutPassword } = user;
-                return {
-                        message: 'Đăng nhập thành công',
-                        user: {
-                                ...userWithoutPassword,
-                                full_name: user.full_name,
-                        },
-                        accessToken,
-                };
-        }
-
-        @Post('google')
-        @HttpCode(HttpStatus.OK)
-        async loginWithGoogle(@Body('id_token') idToken: string) {
-                return this.authUserService.loginWithGoogle(idToken);
+                return this.authUserService.validateUser(loginDto);
         }
 }

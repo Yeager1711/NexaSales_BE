@@ -1,0 +1,40 @@
+import { Body, Controller, Get, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { Request } from 'express';
+
+import { OrderService } from './orders.service';
+import { CreateOrderDto } from './dto/create-order.dto';
+
+interface AuthenticatedRequest extends Request {
+        user: {
+                userId: string;
+                email: string;
+                roleCode: string;
+        };
+}
+
+@Controller('orders')
+@UseGuards(AuthGuard('jwt'))
+export class OrderController {
+        constructor(private readonly orderService: OrderService) {}
+
+        @Get('get-all-orders')
+        async getAllOrders(@Req() req: AuthenticatedRequest) {
+                if (!req.user?.userId) {
+                        throw new UnauthorizedException('Không thể xác định tài khoản đăng nhập');
+                }
+
+                return this.orderService.getAllOrders();
+        }
+
+        @Post('create-order')
+        async createOrder(@Body() dto: CreateOrderDto, @Req() req: AuthenticatedRequest) {
+                const userId = req.user?.userId;
+
+                if (!userId) {
+                        throw new UnauthorizedException('Không thể xác định tài khoản đăng nhập');
+                }
+
+                return this.orderService.createOrder(dto, userId);
+        }
+}

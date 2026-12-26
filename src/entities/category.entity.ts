@@ -1,28 +1,39 @@
-import { Column, Entity, OneToMany, PrimaryColumn } from 'typeorm';
-import { Templates } from './templates.entity';
+import {
+        Column,
+        CreateDateColumn,
+        Entity,
+        OneToMany,
+        PrimaryColumn,
+        UpdateDateColumn,
+} from 'typeorm';
 
-@Entity('Category')
+import { Order } from './order.entity';
+
+@Entity('categories')
 export class Category {
-    @PrimaryColumn({
-        type: 'int',
-        comment: 'Mã danh mục (ngẫu nhiên)',
-        generated: false, // Không tự động tăng
-    })
-    category_id: number;
+        @PrimaryColumn({ type: 'varchar', length: 36, name: 'category_id' })
+        categoryId: string;
 
-    @Column({
-        type: 'varchar',
-        length: 100,
-        nullable: false,
-        comment: 'Tên danh mục (truyền thống, hiện đại, tối giản...)',
-    })
-    category_name: string;
+        @Column({
+                type: 'varchar',
+                length: 150,
+                unique: true,
+                name: 'category_name',
+        })
+        categoryName: string;
 
-    @OneToMany(() => Templates, (templates) => templates.category)
-    templates: Templates[];
+        @Column({ type: 'text', nullable: true })
+        description: string | null;
 
-    // Hàm tạo ID ngẫu nhiên (khi chưa có trong DB)
-    static generateRandomId(): number {
-        return Math.floor(100000 + Math.random() * 900000); // Tạo ID ngẫu nhiên 6 chữ số
-    }
+        @Column({ type: 'boolean', default: true, name: 'is_active' })
+        isActive: boolean;
+
+        @CreateDateColumn({ type: 'timestamp', name: 'created_at' })
+        createdAt: Date;
+
+        @UpdateDateColumn({ type: 'timestamp', nullable: true, name: 'updated_at' })
+        updatedAt: Date | null;
+
+        @OneToMany(() => Order, (order) => order.category)
+        orders: Order[];
 }

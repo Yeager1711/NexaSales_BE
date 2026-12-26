@@ -1,0 +1,303 @@
+import {
+        BadRequestException,
+        Injectable,
+        InternalServerErrorException,
+        NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+import { randomUUID } from 'crypto';
+
+import { CreateOrderDto } from './dto/create-order.dto';
+
+import { Category } from '../../entities/category.entity';
+import { Order } from '../../entities/order.entity';
+import { OrderStatusHistory } from '../../entities/order-status-history.entity';
+
+@Injectable()
+export class OrderService {
+        constructor(
+                @InjectDataSource()
+                private readonly dataSource: DataSource
+        ) {}
+
+        async createOrder(dto: CreateOrderDto, userId: string) {
+                if (!userId) {
+                        throw new BadRequestException('Không xác định được tài khoản tạo đơn');
+                }
+
+                const customerName = dto.customer_name?.trim();
+                const customerPhone = dto.customer_phone?.trim() || null;
+                const customerAddress = dto.customer_address?.trim() || null;
+
+                if (!customerName) {
+                        throw new BadRequestException('Tên khách hàng không được để trống');
+                }
+
+                if (!dto.category_id) {
+                        throw new BadRequestException('Vui lòng chọn sản phẩm');
+                }
+
+                const quantity = Number(dto.quantity);
+                const costPrice = Number(dto.cost_price);
+                const sellingPrice = Number(dto.selling_price);
+
+                if (!Number.isInteger(quantity) || quantity <= 0) {
+                        throw new BadRequestException('Số lượng phải là số nguyên lớn hơn 0');
+                }
+
+                if (
+                        !Number.isFinite(costPrice) ||
+                        !Number.isFinite(sellingPrice) ||
+                        costPrice < 0 ||
+                        sellingPrice < 0
+                ) {
+                        throw new BadRequestException('Giá vốn và giá bán không hợp lệ');
+                }
+
+                if (
+                        typeof dto.order_date !== 'string' ||
+                        !/^\d{4}-\d{2}-\d{2}$/.test(dto.order_date)
+                ) {
+                        throw new BadRequestException('Ngày đặt hàng phải có định dạng YYYY-MM-DD');
+                }
+
+                const [year, month, day] = dto.order_date.split('-').map(Number);
+                const date = new Date(Date.UTC(year, month - 1, day));
+
+                if (
+                        date.getUTCFullYear() !== year ||
+                        date.getUTCMonth() !== month - 1 ||
+                        date.getUTCDate() !== day
+                ) {
+                        throw new BadRequestException('Ngày đặt hàng không hợp lệ');
+                }
+
+                const totalCost = Math.round(quantity * costPrice * 100) / 100;
+                const totalRevenue = Math.round(quantity * sellingPrice * 100) / 100;
+                const profit = Math.round((totalRevenue - totalCost) * 100) / 100;
+
+                try {
+                        return await this.dataSource.transaction(async (manager) => {
+                                const categoryRepository = manager.getRepository(Category);
+                                const orderRepository = manager.getRepository(Order);
+                                const historyRepository = manager.getRepository(OrderStatusHistory);
+
+                                const category = await categoryRepository.findOne({
+                                        where: {
+                                                categoryId: dto.category_id,
+                                                isActive: true,
+                                        },
+                                });
+
+                                if (!category) {
+                                        throw new NotFoundException(
+                                                'Sản phẩm không tồn tại hoặc đã ngừng hoạt động'
+                                        );
+                                }
+
+                                const orderCode = await this.generateOrderCode(
+                                        manager,
+                                        dto.order_date
+                                );
+
+                                const order = orderRepository.create({
+                                        orderId: randomUUID(),
+                                        orderCode,
+                                        userId,
+                                        categoryId: category.categoryId,
+
+                                        customerName,
+                                        customerPhone,
+                                        customerAddress,
+
+                                        quantity,
+                                        costPrice: costPrice.toFixed(2),
+                                        sellingPrice: sellingPrice.toFixed(2),
+
+                                        totalCost: totalCost.toFixed(2),
+                                        totalRevenue: totalRevenue.toFixed(2),
+                                        profit: profit.toFixed(2),
+
+                                        orderStatus: 'ordered',
+                                        paymentStatus: 'pending',
+                                        collectedAmount: '0.00',
+
+                                        orderDate: dto.order_date,
+                                        note: dto.note?.trim() || null,
+                                });
+
+                                const savedOrder = await orderRepository.save(order);
+
+                                const history = historyRepository.create({
+                                        historyId: randomUUID(),
+                                        orderId: savedOrder.orderId,
+                                        changedBy: userId,
+                                        oldStatus: null,
+                                        newStatus: 'ordered',
+                                        note: 'Tạo đơn hàng mới.',
+                                });
+
+                                await historyRepository.save(history);
+
+                                return {
+                                        message: 'Tạo đơn hàng thành công',
+                                        order: {
+                                                order_id: savedOrder.orderId,
+                                                order_code: savedOrder.orderCode,
+
+                                                category: {
+                                                        category_id: category.categoryId,
+                                                        category_name: category.categoryName,
+                                                },
+
+                                                customer: {
+                                                        customer_name: savedOrder.customerName,
+                                                        customer_phone: savedOrder.customerPhone,
+                                                        customer_address:
+                                                                savedOrder.customerAddress,
+                                                },
+
+                                                quantity: savedOrder.quantity,
+                                                cost_price: Number(savedOrder.costPrice),
+                                                selling_price: Number(savedOrder.sellingPrice),
+
+                                                total_cost: Number(savedOrder.totalCost),
+                                                total_revenue: Number(savedOrder.totalRevenue),
+                                                profit: Number(savedOrder.profit),
+
+                                                order_status: savedOrder.orderStatus,
+                                                payment_status: savedOrder.paymentStatus,
+                                                collected_amount: Number(
+                                                        savedOrder.collectedAmount
+                                                ),
+
+                                                order_date: savedOrder.orderDate,
+                                                note: savedOrder.note,
+                                                created_at: savedOrder.createdAt,
+                                        },
+                                };
+                        });
+                } catch (error) {
+                        if (
+                                error instanceof BadRequestException ||
+                                error instanceof NotFoundException
+                        ) {
+                                throw error;
+                        }
+
+                        console.error('[OrderService.createOrder]', error);
+
+                        throw new InternalServerErrorException(
+                                'Không thể tạo đơn hàng. Vui lòng kiểm tra dữ liệu và thử lại.'
+                        );
+                }
+        }
+
+        private async generateOrderCode(
+                manager: EntityManager,
+                orderDate: string
+        ): Promise<string> {
+                const datePart = orderDate.replace(/-/g, '');
+
+                for (let attempt = 0; attempt < 5; attempt++) {
+                        const suffix = randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+
+                        const orderCode = `ORD-${datePart}-${suffix}`;
+
+                        const existing = await manager.getRepository(Order).findOne({
+                                where: { orderCode },
+                                select: { orderId: true },
+                        });
+
+                        if (!existing) {
+                                return orderCode;
+                        }
+                }
+
+                throw new InternalServerErrorException('Không thể tạo mã đơn hàng');
+        }
+
+        async getAllOrders() {
+                try {
+                        const orderRepository = this.dataSource.getRepository(Order);
+
+                        const orders = await orderRepository.find({
+                                relations: {
+                                        category: true,
+                                        statusHistories: true,
+                                },
+                                order: {
+                                        orderDate: 'DESC',
+                                        createdAt: 'DESC',
+                                },
+                        });
+
+                        const formattedOrders = orders.map((order) => ({
+                                order_id: order.orderId,
+                                order_code: order.orderCode,
+
+                                user_id: order.userId,
+                                updated_by: order.updatedBy,
+
+                                category: {
+                                        category_id: order.category?.categoryId ?? order.categoryId,
+                                        category_name:
+                                                order.category?.categoryName ?? 'Không xác định',
+                                },
+
+                                customer: {
+                                        customer_name: order.customerName,
+                                        customer_phone: order.customerPhone,
+                                        customer_address: order.customerAddress,
+                                },
+
+                                quantity: Number(order.quantity),
+
+                                cost_price: Number(order.costPrice),
+                                selling_price: Number(order.sellingPrice),
+
+                                total_cost: Number(order.totalCost),
+                                total_revenue: Number(order.totalRevenue),
+                                profit: Number(order.profit),
+
+                                order_status: order.orderStatus,
+                                payment_status: order.paymentStatus,
+                                collected_amount: Number(order.collectedAmount),
+
+                                order_date: order.orderDate,
+                                note: order.note,
+
+                                created_at: order.createdAt,
+                                updated_at: order.updatedAt,
+
+                                status_histories: [...(order.statusHistories ?? [])]
+                                        .sort(
+                                                (a, b) =>
+                                                        new Date(a.changedAt).getTime() -
+                                                        new Date(b.changedAt).getTime()
+                                        )
+                                        .map((history) => ({
+                                                history_id: history.historyId,
+                                                changed_by: history.changedBy,
+                                                old_status: history.oldStatus,
+                                                new_status: history.newStatus,
+                                                note: history.note,
+                                                changed_at: history.changedAt,
+                                        })),
+                        }));
+
+                        return {
+                                message: 'Lấy danh sách đơn hàng thành công',
+                                total: formattedOrders.length,
+                                orders: formattedOrders,
+                        };
+                } catch (error) {
+                        console.error('[OrderService.getAllOrders]', error);
+
+                        throw new InternalServerErrorException(
+                                'Không thể tải danh sách đơn hàng. Vui lòng thử lại.'
+                        );
+                }
+        }
+}

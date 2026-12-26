@@ -1,95 +1,122 @@
-// src/auth/auth.service.ts
 import {
         Injectable,
         ConflictException,
         BadRequestException,
-        UnauthorizedException,
+        InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
-import { JwtService } from '@nestjs/jwt';
-import { Users } from '../../../entities/users.entity';
+import { randomUUID } from 'crypto';
+
+import { Users } from '../../../entities/user.entity';
 import { Role } from '../../../entities/role.entity';
 import { RegisterDto } from '../dto/register.dto';
-import { LoginDto } from '../dto/login.dto';
 
 @Injectable()
 export class AuthService {
         constructor(
-                @InjectRepository(Users) private userRepository: Repository<Users>,
-                @InjectRepository(Role) private roleRepository: Repository<Role>,
-                private jwtService: JwtService
+                @InjectRepository(Users)
+                private readonly userRepository: Repository<Users>,
+
+                @InjectRepository(Role)
+                private readonly roleRepository: Repository<Role>
         ) {}
 
-        async register(registerDto: RegisterDto): Promise<{ user: Users; token: string }> {
-                return await this.userRepository.manager.transaction(async (manager) => {
-                        const userRepo = manager.getRepository(Users);
-                        const roleRepo = manager.getRepository(Role);
+        async register(registerDto: RegisterDto) {
+                const { full_name, email, password, confirmPassword } = registerDto;
 
-                        const { full_name, email, password, confirmPassword } = registerDto;
+                if (password !== confirmPassword) {
+                        throw new BadRequestException('Mật khẩu và xác nhận mật khẩu không khớp');
+                }
 
-                        // Kiểm tra mật khẩu khớp
-                        if (password !== confirmPassword) {
-                                throw new BadRequestException(
-                                        'Mật khẩu và xác nhận mật khẩu không khớp'
-                                );
+                const normalizedEmail = email.trim().toLowerCase();
+                const normalizedName = full_name.trim();
+
+                if (!normalizedName) {
+                        throw new BadRequestException('Họ và tên không được để trống');
+                }
+
+                if (!normalizedEmail) {
+                        throw new BadRequestException('Email không được để trống');
+                }
+
+                try {
+                        return await this.userRepository.manager.transaction(async (manager) => {
+                                const userRepo = manager.getRepository(Users);
+                                const roleRepo = manager.getRepository(Role);
+
+                                // Lấy vai trò ADMIN và khóa bản ghi
+                                const adminRole = await roleRepo.findOne({
+                                        where: { roleName: 'ADMIN' },
+                                        lock: { mode: 'pessimistic_write' },
+                                });
+
+                                if (!adminRole) {
+                                        throw new InternalServerErrorException(
+                                                'Chưa khởi tạo vai trò ADMIN trong hệ thống'
+                                        );
+                                }
+
+                                // Chỉ cho phép tạo tài khoản đầu tiên
+                                const userCount = await userRepo.count();
+
+                                if (userCount > 0) {
+                                        throw new ConflictException(
+                                                'Hệ thống đã có tài khoản quản trị. Không thể đăng ký thêm.'
+                                        );
+                                }
+
+                                // Kiểm tra email
+                                const existingUser = await userRepo.findOne({
+                                        where: { email: normalizedEmail },
+                                });
+
+                                if (existingUser) {
+                                        throw new ConflictException('Email đã được sử dụng');
+                                }
+
+                                // Mã hóa mật khẩu
+                                const passwordHash = await bcrypt.hash(password, 12);
+
+                                // Tạo tài khoản ADMIN
+                                const user = userRepo.create({
+                                        userId: randomUUID(),
+                                        roleId: adminRole.roleId,
+                                        email: normalizedEmail,
+                                        passwordHash,
+                                        fullName: normalizedName,
+                                        isActive: true,
+                                });
+
+                                const savedUser = await userRepo.save(user);
+
+                                const { passwordHash: _, ...userWithoutPassword } = savedUser;
+
+                                return {
+                                        message: 'Đăng ký tài khoản quản trị thành công',
+                                        user: userWithoutPassword,
+                                };
+                        });
+                } catch (error) {
+                        if (
+                                error instanceof ConflictException ||
+                                error instanceof BadRequestException ||
+                                error instanceof InternalServerErrorException
+                        ) {
+                                throw error;
                         }
 
-                        // Kiểm tra email đã tồn tại
-                        const existingUser = await userRepo.findOne({ where: { email } });
-                        if (existingUser) {
+                        if (
+                                typeof error === 'object' &&
+                                error !== null &&
+                                'code' in error &&
+                                error.code === 'ER_DUP_ENTRY'
+                        ) {
                                 throw new ConflictException('Email đã được sử dụng');
                         }
 
-                        // Mã hóa mật khẩu
-                        const salt = await bcrypt.genSalt(10);
-                        const hashedPassword = await bcrypt.hash(password, salt);
-
-                        // Xác định vai trò (admin nếu là người dùng đầu tiên, ngược lại là customer)
-                        const userCount = await userRepo.count();
-                        const roleName = userCount === 0 ? 'admin' : 'customer';
-                        let role = await roleRepo.findOne({ where: { name: roleName } });
-
-                        if (!role) {
-                                role = roleRepo.create({ name: roleName });
-                                await roleRepo.save(role);
-                        }
-
-                        // Tạo user_id ngẫu nhiên
-                        let randomId: number;
-                        do {
-                                const min = 100000;
-                                const max = 999999;
-                                randomId = Math.floor(Math.random() * (max - min + 1)) + min;
-                        } while (await this.isDuplicateId(userRepo, randomId));
-
-                        // Tạo người dùng mới
-                        const user = userRepo.create({
-                                user_id: randomId,
-                                full_name,
-                                email,
-                                password: hashedPassword,
-                                role,
-                                created_at: new Date(),
-                        });
-
-                        // Lưu người dùng
-                        const savedUser = await userRepo.save(user);
-
-                        // Tạo JWT token
-                        const token = this.jwtService.sign({
-                                user_id: savedUser.user_id,
-                                email: savedUser.email,
-                        });
-
-                        // Trả về thông tin người dùng (bao gồm created_at để kiểm tra nếu cần)
-                        return { user: savedUser, token };
-                });
-        }
-
-        private async isDuplicateId(repo: Repository<Users>, id: number): Promise<boolean> {
-                const existingUser = await repo.findOne({ where: { user_id: id } });
-                return !!existingUser;
+                        throw error;
+                }
         }
 }

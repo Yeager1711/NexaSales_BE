@@ -1,21 +1,14 @@
-// src/auth/auth.module.ts
 import { Module } from '@nestjs/common';
-import { AuthService } from './auth.service';
-import { AuthController } from './auth.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Users } from '../../../entities/users.entity';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+import { Users } from '../../../entities/user.entity';
 import { Role } from '../../../entities/role.entity';
-import { JwtModule } from '@nestjs/jwt';
 
 @Module({
-        imports: [
-                TypeOrmModule.forFeature([Users, Role]),
-                JwtModule.register({
-                        secret: process.env.JWT_SECRET || 'your_jwt_secret',
-                        signOptions: { expiresIn: '1d' },
-                }),
-        ],
-        providers: [AuthService],
+        imports: [TypeOrmModule.forFeature([Users, Role])],
         controllers: [AuthController],
+        providers: [AuthService],
+        exports: [AuthService],
 })
 export class AuthModule {}

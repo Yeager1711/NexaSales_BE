@@ -1,16 +1,16 @@
-// user.module.ts
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
-import { Users } from '../../../entities/users.entity';
+
+import { Users } from '../../../entities/user.entity';
 import { Role } from '../../../entities/role.entity';
-import { Cards } from '../../../entities/cards.entity';
-import { Payments } from '../../../entities/payments.entity';
-import { AuthModule } from '../register/auth.module';
+
+import { AuthUserLoginModule } from '../login/login_user.module';
 
 @Module({
-        imports: [TypeOrmModule.forFeature([Users, Role, Cards, Payments]), AuthModule],
+        imports: [TypeOrmModule.forFeature([Users, Role]), AuthUserLoginModule],
         controllers: [UserController],
         providers: [UserService],
         exports: [UserService],

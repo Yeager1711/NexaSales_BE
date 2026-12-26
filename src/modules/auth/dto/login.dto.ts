@@ -1,10 +1,13 @@
-import { IsNotEmpty, IsEmail } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class LoginDto {
-        @IsNotEmpty()
-        @IsEmail()
+        @IsEmail({}, { message: 'Địa chỉ email không hợp lệ' })
+        @IsNotEmpty({ message: 'Vui lòng nhập email' })
+        @MaxLength(150)
         email: string;
 
-        @IsNotEmpty()
+        @IsString()
+        @IsNotEmpty({ message: 'Vui lòng nhập mật khẩu' })
+        @MaxLength(72)
         password: string;
 }
