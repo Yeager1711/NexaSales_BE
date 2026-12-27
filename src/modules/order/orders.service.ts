@@ -300,4 +300,64 @@ export class OrderService {
                         );
                 }
         }
+
+        async deleteOrder(orderId: string, userId: string) {
+                if (!userId) {
+                        throw new BadRequestException('Không xác định được tài khoản đăng nhập');
+                }
+
+                if (!orderId?.trim()) {
+                        throw new BadRequestException('Mã đơn hàng không hợp lệ');
+                }
+
+                try {
+                        return await this.dataSource.transaction(async (manager) => {
+                                const orderRepository = manager.getRepository(Order);
+                                const historyRepository = manager.getRepository(OrderStatusHistory);
+
+                                const order = await orderRepository.findOne({
+                                        where: {
+                                                orderId: orderId.trim(),
+                                        },
+                                });
+
+                                if (!order) {
+                                        throw new NotFoundException(
+                                                'Đơn hàng không tồn tại hoặc đã bị xóa'
+                                        );
+                                }
+
+                                // Xóa lịch sử trạng thái trước
+                                await historyRepository.delete({
+                                        orderId: order.orderId,
+                                });
+
+                                // Xóa đơn hàng
+                                await orderRepository.delete({
+                                        orderId: order.orderId,
+                                });
+
+                                return {
+                                        message: 'Xóa đơn hàng thành công',
+                                        order: {
+                                                order_id: order.orderId,
+                                                order_code: order.orderCode,
+                                        },
+                                };
+                        });
+                } catch (error) {
+                        if (
+                                error instanceof BadRequestException ||
+                                error instanceof NotFoundException
+                        ) {
+                                throw error;
+                        }
+
+                        console.error('[OrderService.deleteOrder]', error);
+
+                        throw new InternalServerErrorException(
+                                'Không thể xóa đơn hàng. Vui lòng thử lại.'
+                        );
+                }
+        }
 }

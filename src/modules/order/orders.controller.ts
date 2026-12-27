@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+        Body,
+        Controller,
+        Delete,
+        Get,
+        Param,
+        Post,
+        Req,
+        UnauthorizedException,
+        UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Request } from 'express';
 
@@ -36,5 +46,16 @@ export class OrderController {
                 }
 
                 return this.orderService.createOrder(dto, userId);
+        }
+
+        @Delete('delete-order/:orderId')
+        async deleteOrder(@Param('orderId') orderId: string, @Req() req: AuthenticatedRequest) {
+                const userId = req.user?.userId;
+
+                if (!userId) {
+                        throw new UnauthorizedException('Không thể xác định tài khoản đăng nhập');
+                }
+
+                return this.orderService.deleteOrder(orderId, userId);
         }
 }
