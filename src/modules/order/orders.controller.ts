@@ -4,6 +4,7 @@ import {
         Delete,
         Get,
         Param,
+        Patch,
         Post,
         Req,
         UnauthorizedException,
@@ -14,6 +15,7 @@ import { Request } from 'express';
 
 import { OrderService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 
 interface AuthenticatedRequest extends Request {
         user: {
@@ -57,5 +59,35 @@ export class OrderController {
                 }
 
                 return this.orderService.deleteOrder(orderId, userId);
+        }
+
+        @Patch('update-status/:orderId')
+        async updateOrderStatus(
+                @Param('orderId') orderId: string,
+                @Body() dto: UpdateOrderStatusDto,
+                @Req() req: AuthenticatedRequest
+        ) {
+                const userId = req.user?.userId;
+
+                if (!userId) {
+                        throw new UnauthorizedException('Không thể xác định tài khoản đăng nhập');
+                }
+
+                return this.orderService.updateOrderStatus(orderId, dto, userId);
+        }
+
+        // Xác nhận đã thu tiền đơn hàng
+        @Patch('confirm-payment/:orderId')
+        async confirmOrderPayment(
+                @Param('orderId') orderId: string,
+                @Req() req: AuthenticatedRequest
+        ) {
+                const userId = req.user?.userId;
+
+                if (!userId) {
+                        throw new UnauthorizedException('Không thể xác định tài khoản đăng nhập');
+                }
+
+                return this.orderService.confirmOrderPayment(orderId, userId);
         }
 }

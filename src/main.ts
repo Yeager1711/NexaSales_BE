@@ -12,14 +12,19 @@ async function bootstrap() {
         try {
                 // ==========================================
                 // 1. INITIALIZE NESTJS APPLICATION
-                const app = await NestFactory.create<NestExpressApplication>(AppModule);
+                // ==========================================
+
+                const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+                        logger: ['log', 'error', 'warn', 'debug'],
+                });
 
                 const configService = app.get(ConfigService);
-
                 const port = Number(configService.get<string>('PORT', '5000'));
 
                 // ==========================================
                 // 2. DATABASE CONNECTION CHECK
+                // ==========================================
+
                 const dataSource = app.get(DataSource);
 
                 if (!dataSource.isInitialized) {
@@ -88,7 +93,7 @@ async function bootstrap() {
 
                         credentials: true,
 
-                        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+                        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
                         allowedHeaders: [
                                 'Content-Type',
@@ -132,12 +137,31 @@ async function bootstrap() {
 
                 await app.listen(port, '0.0.0.0');
 
+                // ==========================================
+                // 7. SERVER INFORMATION
+                // ==========================================
+
+                const serverUrl = `http://localhost:${port}`;
+
+                console.log('\n');
                 console.log('==========================================');
                 console.log('       NEXASALES API SERVER');
                 console.log('==========================================');
-                console.log(`Application : http://localhost:${port}`);
-                console.log(`Port        : ${port}`);
+
+                console.log('Application :', serverUrl);
+                console.log('Port        :', port);
                 console.log('Status      : RUNNING');
+
+                console.log('------------------------------------------');
+                console.log('ORDER API ROUTES');
+
+                console.log('GET    /orders/get-all-orders');
+                console.log('POST   /orders/create-order');
+                console.log('DELETE /orders/delete-order/:orderId');
+                console.log('PATCH  /orders/update-status/:orderId');
+
+                console.log('==========================================');
+                console.log('SERVER STARTED SUCCESSFULLY');
                 console.log('==========================================\n');
         } catch (error) {
                 console.error('\n==========================================');

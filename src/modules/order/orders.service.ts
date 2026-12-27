@@ -13,7 +13,7 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { Category } from '../../entities/category.entity';
 import { Order } from '../../entities/order.entity';
 import { OrderStatusHistory } from '../../entities/order-status-history.entity';
-
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 @Injectable()
 export class OrderService {
         constructor(
@@ -357,6 +357,228 @@ export class OrderService {
 
                         throw new InternalServerErrorException(
                                 'Không thể xóa đơn hàng. Vui lòng thử lại.'
+                        );
+                }
+        }
+
+        async updateOrderStatus(orderId: string, dto: UpdateOrderStatusDto, userId: string) {
+                if (!userId) {
+                        throw new BadRequestException('Không xác định được tài khoản đăng nhập');
+                }
+
+                if (!orderId?.trim()) {
+                        throw new BadRequestException('Mã đơn hàng không hợp lệ');
+                }
+
+                const validTransitions: Record<string, string> = {
+                        ordered: 'shipping',
+                        shipping: 'received',
+                        received: 'distributed',
+                        distributed: 'completed',
+                };
+
+                try {
+                        return await this.dataSource.transaction(async (manager) => {
+                                const orderRepository = manager.getRepository(Order);
+                                const historyRepository = manager.getRepository(OrderStatusHistory);
+
+                                const order = await orderRepository.findOne({
+                                        where: {
+                                                orderId: orderId.trim(),
+                                        },
+                                        lock: {
+                                                mode: 'pessimistic_write',
+                                        },
+                                });
+
+                                if (!order) {
+                                        throw new NotFoundException(
+                                                'Đơn hàng không tồn tại hoặc đã bị xóa'
+                                        );
+                                }
+
+                                if (order.userId !== userId) {
+                                        throw new BadRequestException(
+                                                'Bạn không có quyền cập nhật đơn hàng này'
+                                        );
+                                }
+
+                                const oldStatus = order.orderStatus;
+                                const newStatus = dto.order_status;
+
+                                if (oldStatus === 'out-of-stock') {
+                                        throw new BadRequestException(
+                                                'Đơn hàng đã hết hàng, không thể cập nhật trạng thái'
+                                        );
+                                }
+
+                                if (oldStatus === 'completed') {
+                                        throw new BadRequestException(
+                                                'Đơn hàng đã hoàn tất, không thể cập nhật thêm'
+                                        );
+                                }
+
+                                const expectedStatus = validTransitions[oldStatus];
+
+                                if (!expectedStatus || expectedStatus !== newStatus) {
+                                        throw new BadRequestException(
+                                                `Không thể chuyển trạng thái từ "${oldStatus}" sang "${newStatus}"`
+                                        );
+                                }
+
+                                if (newStatus === 'completed' && order.paymentStatus !== 'paid') {
+                                        throw new BadRequestException(
+                                                'Vui lòng thu tiền đơn hàng trước khi chuyển sang Hoàn tất'
+                                        );
+                                }
+
+                                order.orderStatus = newStatus as typeof order.orderStatus;
+                                order.updatedBy = userId;
+
+                                const savedOrder = await orderRepository.save(order);
+
+                                const history = historyRepository.create({
+                                        historyId: randomUUID(),
+                                        orderId: savedOrder.orderId,
+                                        changedBy: userId,
+                                        oldStatus,
+                                        newStatus,
+                                        note:
+                                                dto.note?.trim() ||
+                                                `Cập nhật trạng thái: ${oldStatus} → ${newStatus}.`,
+                                });
+
+                                const savedHistory = await historyRepository.save(history);
+
+                                return {
+                                        message: 'Cập nhật trạng thái đơn hàng thành công',
+                                        order: {
+                                                order_id: savedOrder.orderId,
+                                                order_code: savedOrder.orderCode,
+                                                old_status: oldStatus,
+                                                order_status: savedOrder.orderStatus,
+                                                payment_status: savedOrder.paymentStatus,
+                                                updated_by: savedOrder.updatedBy,
+                                                updated_at: savedOrder.updatedAt,
+                                        },
+                                        history: {
+                                                history_id: savedHistory.historyId,
+                                                changed_by: savedHistory.changedBy,
+                                                old_status: savedHistory.oldStatus,
+                                                new_status: savedHistory.newStatus,
+                                                note: savedHistory.note,
+                                                changed_at: savedHistory.changedAt,
+                                        },
+                                };
+                        });
+                } catch (error) {
+                        if (
+                                error instanceof BadRequestException ||
+                                error instanceof NotFoundException
+                        ) {
+                                throw error;
+                        }
+
+                        console.error('[OrderService.updateOrderStatus]', error);
+
+                        throw new InternalServerErrorException(
+                                'Không thể cập nhật trạng thái đơn hàng. Vui lòng thử lại.'
+                        );
+                }
+        }
+        // Xác nhận đã thu tiền đơn hàng
+        async confirmOrderPayment(orderId: string, userId: string) {
+                if (!userId) {
+                        throw new BadRequestException('Không xác định được tài khoản đăng nhập');
+                }
+
+                if (!orderId?.trim()) {
+                        throw new BadRequestException('Mã đơn hàng không hợp lệ');
+                }
+
+                try {
+                        return await this.dataSource.transaction(async (manager) => {
+                                const orderRepository = manager.getRepository(Order);
+
+                                // Khóa đơn hàng để tránh xác nhận thanh toán đồng thời
+                                const order = await orderRepository.findOne({
+                                        where: {
+                                                orderId: orderId.trim(),
+                                        },
+                                        lock: {
+                                                mode: 'pessimistic_write',
+                                        },
+                                });
+
+                                if (!order) {
+                                        throw new NotFoundException(
+                                                'Đơn hàng không tồn tại hoặc đã bị xóa'
+                                        );
+                                }
+
+                                // Kiểm tra quyền sở hữu
+                                if (order.userId !== userId) {
+                                        throw new BadRequestException(
+                                                'Bạn không có quyền xác nhận thanh toán đơn hàng này'
+                                        );
+                                }
+
+                                // Chỉ được xác nhận thanh toán khi đã phân phối
+                                if (order.orderStatus !== 'distributed') {
+                                        throw new BadRequestException(
+                                                'Chỉ có thể xác nhận thu tiền khi đơn hàng đã được phân phối'
+                                        );
+                                }
+
+                                // Không cho phép xác nhận thanh toán nhiều lần
+                                if (order.paymentStatus === 'paid') {
+                                        throw new BadRequestException(
+                                                'Đơn hàng này đã được xác nhận thu tiền trước đó'
+                                        );
+                                }
+
+                                if (order.paymentStatus !== 'pending') {
+                                        throw new BadRequestException(
+                                                'Trạng thái thanh toán không hợp lệ'
+                                        );
+                                }
+
+                                // Cập nhật trạng thái thanh toán
+                                order.paymentStatus = 'paid';
+                                order.collectedAmount = order.totalRevenue;
+                                order.updatedBy = userId;
+
+                                const savedOrder = await orderRepository.save(order);
+
+                                return {
+                                        message: 'Xác nhận thu tiền thành công',
+                                        payment_status: savedOrder.paymentStatus,
+                                        collected_amount: Number(savedOrder.collectedAmount),
+                                        order: {
+                                                order_id: savedOrder.orderId,
+                                                order_code: savedOrder.orderCode,
+                                                order_status: savedOrder.orderStatus,
+                                                payment_status: savedOrder.paymentStatus,
+                                                collected_amount: Number(
+                                                        savedOrder.collectedAmount
+                                                ),
+                                                updated_by: savedOrder.updatedBy,
+                                                updated_at: savedOrder.updatedAt,
+                                        },
+                                };
+                        });
+                } catch (error) {
+                        if (
+                                error instanceof BadRequestException ||
+                                error instanceof NotFoundException
+                        ) {
+                                throw error;
+                        }
+
+                        console.error('[OrderService.confirmOrderPayment]', error);
+
+                        throw new InternalServerErrorException(
+                                'Không thể xác nhận thu tiền đơn hàng. Vui lòng thử lại.'
                         );
                 }
         }
