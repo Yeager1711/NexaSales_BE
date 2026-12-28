@@ -43,72 +43,72 @@ import { index } from './entities/index';
                 }),
 
                 // MySQL
-                // TypeOrmModule.forRootAsync({
-                //         imports: [ConfigModule],
-                //         inject: [ConfigService],
-                //         useFactory: (configService: ConfigService) => {
-                //                 const database = configService.get<string>(
-                //                         'NexaSales_DB__DATABASE',
-                //                         'nexasales'
-                //                 );
-
-                //                 return {
-                //                         type: 'mysql' as const,
-                //                         host: configService.get<string>('DB_HOST', '127.0.0.1'),
-                //                         port: Number(configService.get<string>('DB_PORT', '3306')),
-                //                         username: configService.get<string>('DB_USERNAME', 'root'),
-                //                         password: configService.get<string>('DB_PASSWORD', ''),
-                //                         database,
-                //                         entities: index,
-                //                         synchronize: false,
-                //                         autoLoadEntities: false,
-                //                         timezone: '+07:00',
-                //                         charset: 'utf8mb4',
-                //                 };
-                //         },
-                // }),
-
-                // cloud.layerbase
                 TypeOrmModule.forRootAsync({
                         imports: [ConfigModule],
                         inject: [ConfigService],
                         useFactory: (configService: ConfigService) => {
-                                const host = configService.get<string>('DB_HOST');
-                                const username = configService.get<string>('DB_USER');
-                                const password = configService.get<string>('DB_PASSWORD');
-                                const database = configService.get<string>('DB_NAME');
-
-                                if (!host || !username || !password || !database) {
-                                        throw new Error(
-                                                'Thiếu cấu hình kết nối Database trong .env'
-                                        );
-                                }
+                                const database = configService.get<string>(
+                                        'NexaSales_DB__DATABASE',
+                                        'nexasales'
+                                );
 
                                 return {
                                         type: 'mysql' as const,
-                                        host,
+                                        host: configService.get<string>('DB_HOST', '127.0.0.1'),
                                         port: Number(configService.get<string>('DB_PORT', '3306')),
-                                        username,
-                                        password,
+                                        username: configService.get<string>('DB_USERNAME', 'root'),
+                                        password: configService.get<string>('DB_PASSWORD', ''),
                                         database,
-
                                         entities: index,
                                         synchronize: false,
                                         autoLoadEntities: false,
-
                                         timezone: '+07:00',
                                         charset: 'utf8mb4',
-
-                                        ssl: {
-                                                rejectUnauthorized: false,
-                                        },
-
-                                        retryAttempts: 5,
-                                        retryDelay: 3000,
-                                        logging: false,
                                 };
                         },
                 }),
+
+                // cloud.layerbase
+                // TypeOrmModule.forRootAsync({
+                //         imports: [ConfigModule],
+                //         inject: [ConfigService],
+                //         useFactory: (configService: ConfigService) => {
+                //                 const host = configService.get<string>('DB_HOST');
+                //                 const username = configService.get<string>('DB_USER');
+                //                 const password = configService.get<string>('DB_PASSWORD');
+                //                 const database = configService.get<string>('DB_NAME');
+
+                //                 if (!host || !username || !password || !database) {
+                //                         throw new Error(
+                //                                 'Thiếu cấu hình kết nối Database trong .env'
+                //                         );
+                //                 }
+
+                //                 return {
+                //                         type: 'mysql' as const,
+                //                         host,
+                //                         port: Number(configService.get<string>('DB_PORT', '3306')),
+                //                         username,
+                //                         password,
+                //                         database,
+
+                //                         entities: index,
+                //                         synchronize: false,
+                //                         autoLoadEntities: false,
+
+                //                         timezone: '+07:00',
+                //                         charset: 'utf8mb4',
+
+                //                         ssl: {
+                //                                 rejectUnauthorized: false,
+                //                         },
+
+                //                         retryAttempts: 5,
+                //                         retryDelay: 3000,
+                //                         logging: false,
+                //                 };
+                //         },
+                // }),
 
                 // Authentication
                 AuthModule,
