@@ -29,15 +29,10 @@ export class ActivityHistoryService {
 
                 const queryBuilder = this.orderStatusHistoryRepository
                         .createQueryBuilder('history')
-                        .innerJoin('history.order', 'order')
-                        .leftJoin('order.category', 'category')
+                        .innerJoinAndSelect('history.order', 'order')
+                        .leftJoinAndSelect('order.category', 'category')
                         .leftJoin('history.changedByUser', 'actor')
-                        .addSelect([
-                                'actor.userId',
-                                'actor.fullName',
-                                'category.categoryId',
-                                'category.categoryName',
-                        ])
+                        .addSelect(['actor.userId', 'actor.fullName'])
                         .where('order.userId = :userId', { userId })
                         .orderBy('history.changedAt', 'DESC');
 
@@ -48,22 +43,15 @@ export class ActivityHistoryService {
                 if (search) {
                         queryBuilder.andWhere(
                                 new Brackets((qb) => {
-                                        qb.where('order.orderCode LIKE :search', {
-                                                search: `%${search}%`,
-                                        })
-                                                .orWhere('order.customerName LIKE :search', {
-                                                        search: `%${search}%`,
-                                                })
-                                                .orWhere('category.categoryName LIKE :search', {
-                                                        search: `%${search}%`,
-                                                })
-                                                .orWhere('actor.full_name LIKE :search', {
-                                                        search: `%${search}%`,
-                                                })
-                                                .orWhere('history.note LIKE :search', {
-                                                        search: `%${search}%`,
-                                                });
-                                })
+                                        qb.where('order.orderCode LIKE :search')
+                                                .orWhere('order.customerName LIKE :search')
+                                                .orWhere('order.customerPhone LIKE :search')
+                                                .orWhere('order.customerAddress LIKE :search')
+                                                .orWhere('category.categoryName LIKE :search')
+                                                .orWhere('actor.fullName LIKE :search')
+                                                .orWhere('history.note LIKE :search');
+                                }),
+                                { search: `%${search}%` }
                         );
                 }
 
@@ -82,27 +70,58 @@ export class ActivityHistoryService {
                         return {
                                 historyId: history.historyId,
                                 type: 'order',
+
                                 actorName: actor?.fullName || 'Người dùng',
                                 actorAvatar: null,
+
                                 actionText: 'đã cập nhật trạng thái đơn hàng',
+
                                 targetName: order?.orderCode || 'Đơn hàng',
-                                targetCode: null,
+                                targetCode: order?.orderCode || null,
+
+                                order: {
+                                        orderId: order?.orderId || null,
+                                        orderCode: order?.orderCode || null,
+
+                                        customerName: order?.customerName || null,
+                                        customerPhone: order?.customerPhone || null,
+                                        customerAddress: order?.customerAddress || null,
+
+                                        categoryName: category?.categoryName || null,
+
+                                        quantity: order?.quantity ?? null,
+
+                                        costPrice: order?.costPrice ?? null,
+                                        sellingPrice: order?.sellingPrice ?? null,
+
+                                        totalCost: order?.totalCost ?? null,
+                                        totalRevenue: order?.totalRevenue ?? null,
+                                        profit: order?.profit ?? null,
+
+                                        paymentStatus: order?.paymentStatus || null,
+                                        collectedAmount: order?.collectedAmount ?? null,
+
+                                        orderDate: order?.orderDate || null,
+                                        note: order?.note || null,
+                                },
+
                                 oldStatus: history.oldStatus,
                                 newStatus: history.newStatus,
+
                                 note: history.note || null,
                                 changedAt: history.changedAt,
-                                customerName: order?.customerName || null,
-                                categoryName: category?.categoryName || null,
                         };
                 });
+
+                const totalPages = Math.ceil(total / limit);
 
                 return {
                         message: 'Lấy lịch sử hoạt động thành công.',
                         total,
                         page,
                         limit,
-                        totalPages: Math.ceil(total / limit),
-                        hasMore: page * limit < total,
+                        totalPages,
+                        hasMore: page < totalPages,
                         activities,
                 };
         }
