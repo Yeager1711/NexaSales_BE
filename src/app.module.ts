@@ -11,6 +11,7 @@ import { AuthUserLoginModule } from './modules/auth/login/login_user.module';
 import { UserModule } from './modules/auth/user/user.module';
 import { CategoryModule } from './modules/category/category.module';
 import { OrderModule } from './modules/order/orders.module';
+import { ActivityHistoryModule } from './modules/activity-history/activity-history.module';
 
 import { index } from './entities/index';
 
@@ -114,10 +115,10 @@ import { index } from './entities/index';
                 AuthModule,
                 AuthUserLoginModule,
                 UserModule,
-
                 // Business modules
                 CategoryModule,
                 OrderModule,
+                ActivityHistoryModule,
         ],
 })
 export class AppModule implements NestModule {
@@ -156,6 +157,14 @@ export class AppModule implements NestModule {
                                 },
                                 {
                                         path: 'orders/(.*)',
+                                        method: RequestMethod.ALL,
+                                },
+                                {
+                                        path: 'activity-history',
+                                        method: RequestMethod.ALL,
+                                },
+                                {
+                                        path: 'activity-history/(.*)',
                                         method: RequestMethod.ALL,
                                 }
                         );
