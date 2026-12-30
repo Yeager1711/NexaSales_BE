@@ -42,7 +42,7 @@ import { index } from './entities/index';
                         },
                 }),
 
-                // // MySQL
+                // MySQL
                 // TypeOrmModule.forRootAsync({
                 //         imports: [ConfigModule],
                 //         inject: [ConfigService],
@@ -68,7 +68,7 @@ import { index } from './entities/index';
                 //         },
                 // }),
 
-                // cloud.layerbase
+                // // cloud.layerbase
                 TypeOrmModule.forRootAsync({
                         imports: [ConfigModule],
                         inject: [ConfigService],

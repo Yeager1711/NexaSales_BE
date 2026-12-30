@@ -3,13 +3,15 @@ import {
         BadRequestException,
         ConflictException,
         InternalServerErrorException,
+        NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 
-import { Category } from '../../entities/category.entity';
+import { Category, CategoryStockStatus } from '../../entities/category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoryService {
@@ -25,7 +27,7 @@ export class CategoryService {
                                 .select([
                                         'category.categoryId',
                                         'category.categoryName',
-                                        'category.description',
+                                        'category.stockStatus',
                                         'category.isActive',
                                         'category.createdAt',
                                         'category.updatedAt',
@@ -54,7 +56,7 @@ export class CategoryService {
                                 data: categories.map((category) => ({
                                         category_id: category.categoryId,
                                         category_name: category.categoryName,
-                                        description: category.description,
+                                        stock_status: category.stockStatus,
                                         is_active: category.isActive,
                                         created_at: category.createdAt,
                                         updated_at: category.updatedAt,
@@ -71,7 +73,6 @@ export class CategoryService {
 
         async createCategory(dto: CreateCategoryDto) {
                 const categoryName = dto.category_name?.trim();
-                const description = dto.description?.trim();
 
                 if (!categoryName) {
                         throw new BadRequestException('Tên danh mục không được để trống');
@@ -95,7 +96,7 @@ export class CategoryService {
                 const category = this.categoryRepository.create({
                         categoryId: randomUUID(),
                         categoryName,
-                        description: description || null,
+                        stockStatus: CategoryStockStatus.IN_STOCK,
                         isActive: true,
                 });
 
@@ -108,7 +109,7 @@ export class CategoryService {
                                 category: {
                                         category_id: savedCategory.categoryId,
                                         category_name: savedCategory.categoryName,
-                                        description: savedCategory.description,
+                                        stock_status: savedCategory.stockStatus,
                                         is_active: savedCategory.isActive,
                                         created_at: savedCategory.createdAt,
                                         updated_at: savedCategory.updatedAt,
@@ -125,6 +126,50 @@ export class CategoryService {
                         }
 
                         throw new InternalServerErrorException('Không thể tạo danh mục');
+                }
+        }
+
+        async updateCategory(categoryId: string, dto: UpdateCategoryDto) {
+                if (!Object.values(CategoryStockStatus).includes(dto.stock_status)) {
+                        throw new BadRequestException('Trạng thái hàng không hợp lệ');
+                }
+
+                const category = await this.categoryRepository.findOne({
+                        where: { categoryId },
+                });
+
+                if (!category) {
+                        throw new NotFoundException('Không tìm thấy danh mục');
+                }
+
+                try {
+                        category.stockStatus = dto.stock_status;
+
+                        const updatedCategory = await this.categoryRepository.save(category);
+
+                        return {
+                                success: true,
+                                message: 'Cập nhật trạng thái danh mục thành công',
+                                category: {
+                                        category_id: updatedCategory.categoryId,
+                                        category_name: updatedCategory.categoryName,
+                                        stock_status: updatedCategory.stockStatus,
+                                        is_active: updatedCategory.isActive,
+                                        created_at: updatedCategory.createdAt,
+                                        updated_at: updatedCategory.updatedAt,
+                                },
+                        };
+                } catch (error) {
+                        if (
+                                error instanceof BadRequestException ||
+                                error instanceof NotFoundException
+                        ) {
+                                throw error;
+                        }
+
+                        throw new InternalServerErrorException(
+                                'Không thể cập nhật trạng thái danh mục'
+                        );
                 }
         }
 }

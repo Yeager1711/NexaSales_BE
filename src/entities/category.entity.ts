@@ -9,6 +9,11 @@ import {
 
 import { Order } from './order.entity';
 
+export enum CategoryStockStatus {
+        IN_STOCK = 'in_stock',
+        OUT_OF_STOCK = 'out_of_stock',
+}
+
 @Entity('categories')
 export class Category {
         @PrimaryColumn({ type: 'varchar', length: 36, name: 'category_id' })
@@ -22,8 +27,13 @@ export class Category {
         })
         categoryName: string;
 
-        @Column({ type: 'text', nullable: true })
-        description: string | null;
+        @Column({
+                type: 'enum',
+                enum: CategoryStockStatus,
+                default: CategoryStockStatus.IN_STOCK,
+                name: 'stock_status',
+        })
+        stockStatus: CategoryStockStatus;
 
         @Column({ type: 'boolean', default: true, name: 'is_active' })
         isActive: boolean;

@@ -96,6 +96,12 @@ export class OrderService {
                                         );
                                 }
 
+                                if (category.stockStatus === 'out_of_stock') {
+                                        throw new BadRequestException(
+                                                'Sản phẩm hiện đã hết hàng, không thể tạo đơn hàng'
+                                        );
+                                }
+
                                 const orderCode = await this.generateOrderCode(
                                         manager,
                                         dto.order_date
@@ -149,6 +155,7 @@ export class OrderService {
                                                 category: {
                                                         category_id: category.categoryId,
                                                         category_name: category.categoryName,
+                                                        stock_status: category.stockStatus,
                                                 },
 
                                                 customer: {
@@ -233,59 +240,75 @@ export class OrderService {
                                 },
                         });
 
-                        const formattedOrders = orders.map((order) => ({
-                                order_id: order.orderId,
-                                order_code: order.orderCode,
+                        const formattedOrders = orders.map((order) => {
+                                const isOrdered = order.orderStatus === 'ordered';
 
-                                user_id: order.userId,
-                                updated_by: order.updatedBy,
+                                const isCategoryOutOfStock =
+                                        order.category?.stockStatus === 'out_of_stock';
 
-                                category: {
-                                        category_id: order.category?.categoryId ?? order.categoryId,
-                                        category_name:
-                                                order.category?.categoryName ?? 'Không xác định',
-                                },
+                                const displayOrderStatus =
+                                        isOrdered && isCategoryOutOfStock
+                                                ? 'out-of-stock'
+                                                : order.orderStatus;
 
-                                customer: {
-                                        customer_name: order.customerName,
-                                        customer_phone: order.customerPhone,
-                                        customer_address: order.customerAddress,
-                                },
+                                return {
+                                        order_id: order.orderId,
+                                        order_code: order.orderCode,
 
-                                quantity: Number(order.quantity),
+                                        user_id: order.userId,
+                                        updated_by: order.updatedBy,
 
-                                cost_price: Number(order.costPrice),
-                                selling_price: Number(order.sellingPrice),
+                                        category: {
+                                                category_id:
+                                                        order.category?.categoryId ??
+                                                        order.categoryId,
+                                                category_name:
+                                                        order.category?.categoryName ??
+                                                        'Không xác định',
+                                                stock_status: order.category?.stockStatus ?? null,
+                                        },
 
-                                total_cost: Number(order.totalCost),
-                                total_revenue: Number(order.totalRevenue),
-                                profit: Number(order.profit),
+                                        customer: {
+                                                customer_name: order.customerName,
+                                                customer_phone: order.customerPhone,
+                                                customer_address: order.customerAddress,
+                                        },
 
-                                order_status: order.orderStatus,
-                                payment_status: order.paymentStatus,
-                                collected_amount: Number(order.collectedAmount),
+                                        quantity: Number(order.quantity),
 
-                                order_date: order.orderDate,
-                                note: order.note,
+                                        cost_price: Number(order.costPrice),
+                                        selling_price: Number(order.sellingPrice),
 
-                                created_at: order.createdAt,
-                                updated_at: order.updatedAt,
+                                        total_cost: Number(order.totalCost),
+                                        total_revenue: Number(order.totalRevenue),
+                                        profit: Number(order.profit),
 
-                                status_histories: [...(order.statusHistories ?? [])]
-                                        .sort(
-                                                (a, b) =>
-                                                        new Date(a.changedAt).getTime() -
-                                                        new Date(b.changedAt).getTime()
-                                        )
-                                        .map((history) => ({
-                                                history_id: history.historyId,
-                                                changed_by: history.changedBy,
-                                                old_status: history.oldStatus,
-                                                new_status: history.newStatus,
-                                                note: history.note,
-                                                changed_at: history.changedAt,
-                                        })),
-                        }));
+                                        order_status: displayOrderStatus,
+                                        payment_status: order.paymentStatus,
+                                        collected_amount: Number(order.collectedAmount),
+
+                                        order_date: order.orderDate,
+                                        note: order.note,
+
+                                        created_at: order.createdAt,
+                                        updated_at: order.updatedAt,
+
+                                        status_histories: [...(order.statusHistories ?? [])]
+                                                .sort(
+                                                        (a, b) =>
+                                                                new Date(a.changedAt).getTime() -
+                                                                new Date(b.changedAt).getTime()
+                                                )
+                                                .map((history) => ({
+                                                        history_id: history.historyId,
+                                                        changed_by: history.changedBy,
+                                                        old_status: history.oldStatus,
+                                                        new_status: history.newStatus,
+                                                        note: history.note,
+                                                        changed_at: history.changedAt,
+                                                })),
+                                };
+                        });
 
                         return {
                                 message: 'Lấy danh sách đơn hàng thành công',
