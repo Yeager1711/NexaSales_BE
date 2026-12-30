@@ -55,14 +55,14 @@ export class OrderService {
                         throw new BadRequestException('Giá vốn và giá bán không hợp lệ');
                 }
 
-                if (
-                        typeof dto.order_date !== 'string' ||
-                        !/^\d{4}-\d{2}-\d{2}$/.test(dto.order_date)
-                ) {
+                // Giữ nguyên ngày frontend gửi lên, không chuyển đổi qua múi giờ
+                const orderDate = dto.order_date;
+
+                if (typeof orderDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(orderDate)) {
                         throw new BadRequestException('Ngày đặt hàng phải có định dạng YYYY-MM-DD');
                 }
 
-                const [year, month, day] = dto.order_date.split('-').map(Number);
+                const [year, month, day] = orderDate.split('-').map(Number);
                 const date = new Date(Date.UTC(year, month - 1, day));
 
                 if (
@@ -102,10 +102,7 @@ export class OrderService {
                                         );
                                 }
 
-                                const orderCode = await this.generateOrderCode(
-                                        manager,
-                                        dto.order_date
-                                );
+                                const orderCode = await this.generateOrderCode(manager, orderDate);
 
                                 const order = orderRepository.create({
                                         orderId: randomUUID(),
@@ -129,7 +126,9 @@ export class OrderService {
                                         paymentStatus: 'pending',
                                         collectedAmount: '0.00',
 
-                                        orderDate: dto.order_date,
+                                        // Lưu trực tiếp ngày người dùng đã chọn
+                                        orderDate: orderDate,
+
                                         note: dto.note?.trim() || null,
                                 });
 
@@ -179,7 +178,9 @@ export class OrderService {
                                                         savedOrder.collectedAmount
                                                 ),
 
+                                                // Trả về đúng ngày đã lưu, không format qua Date
                                                 order_date: savedOrder.orderDate,
+
                                                 note: savedOrder.note,
                                                 created_at: savedOrder.createdAt,
                                         },
