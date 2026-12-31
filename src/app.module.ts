@@ -43,7 +43,7 @@ import { index } from './entities/index';
                         },
                 }),
 
-                // MySQL
+                // MySQL - LOCAL
                 // TypeOrmModule.forRootAsync({
                 //         imports: [ConfigModule],
                 //         inject: [ConfigService],
@@ -64,12 +64,13 @@ import { index } from './entities/index';
                 //                         synchronize: false,
                 //                         autoLoadEntities: false,
                 //                         timezone: '+07:00',
+                //                         dateStrings: ['DATE', 'DATETIME'],
                 //                         charset: 'utf8mb4',
                 //                 };
                 //         },
                 // }),
 
-                // // cloud.layerbase
+                // MySQL - PRODUCTION (cloud.layerbase)
                 TypeOrmModule.forRootAsync({
                         imports: [ConfigModule],
                         inject: [ConfigService],
@@ -98,6 +99,7 @@ import { index } from './entities/index';
                                         autoLoadEntities: false,
 
                                         timezone: '+07:00',
+                                        dateStrings: ['DATE', 'DATETIME'],
                                         charset: 'utf8mb4',
 
                                         ssl: {
@@ -115,6 +117,7 @@ import { index } from './entities/index';
                 AuthModule,
                 AuthUserLoginModule,
                 UserModule,
+
                 // Business modules
                 CategoryModule,
                 OrderModule,

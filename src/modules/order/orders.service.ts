@@ -296,10 +296,10 @@ export class OrderService {
                                         updated_at: order.updatedAt,
 
                                         status_histories: [...(order.statusHistories ?? [])]
-                                                .sort(
-                                                        (a, b) =>
-                                                                new Date(a.changedAt).getTime() -
-                                                                new Date(b.changedAt).getTime()
+                                                .sort((a, b) =>
+                                                        String(a.changedAt).localeCompare(
+                                                                String(b.changedAt)
+                                                        )
                                                 )
                                                 .map((history) => ({
                                                         history_id: history.historyId,
@@ -479,13 +479,15 @@ export class OrderService {
 
                                 const savedOrder = await orderRepository.save(order);
 
+                                const changedAt = this.getVietnamDateTime();
+
                                 const history = historyRepository.create({
                                         historyId: randomUUID(),
                                         orderId: savedOrder.orderId,
                                         changedBy: userId,
                                         oldStatus,
                                         newStatus,
-                                        changedAt: this.getVietnamDateTime(),
+                                        changedAt,
                                         note:
                                                 dto.note?.trim() ||
                                                 `Cập nhật trạng thái: ${oldStatus} → ${newStatus}.`,
@@ -510,7 +512,7 @@ export class OrderService {
                                                 old_status: savedHistory.oldStatus,
                                                 new_status: savedHistory.newStatus,
                                                 note: savedHistory.note,
-                                                changed_at: savedHistory.changedAt,
+                                                changed_at: changedAt,
                                         },
                                 };
                         });
