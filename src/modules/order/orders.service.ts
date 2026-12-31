@@ -387,7 +387,7 @@ export class OrderService {
         }
 
         private getVietnamDateTime(): string {
-                const parts = new Intl.DateTimeFormat('en-CA', {
+                return new Intl.DateTimeFormat('sv-SE', {
                         timeZone: 'Asia/Ho_Chi_Minh',
                         year: 'numeric',
                         month: '2-digit',
@@ -396,11 +396,9 @@ export class OrderService {
                         minute: '2-digit',
                         second: '2-digit',
                         hourCycle: 'h23',
-                }).formatToParts(new Date());
-
-                const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-
-                return `${value.year}-${value.month}-${value.day} ${value.hour}:${value.minute}:${value.second}`;
+                })
+                        .format(new Date())
+                        .replace('T', ' ');
         }
 
         async updateOrderStatus(orderId: string, dto: UpdateOrderStatusDto, userId: string) {
@@ -481,6 +479,11 @@ export class OrderService {
 
                                 const changedAt = this.getVietnamDateTime();
 
+                                console.log('[TIME DEBUG]', {
+                                        vietnamTime: changedAt,
+                                        utcTime: new Date().toISOString(),
+                                });
+
                                 const history = historyRepository.create({
                                         historyId: randomUUID(),
                                         orderId: savedOrder.orderId,
@@ -493,7 +496,11 @@ export class OrderService {
                                                 `Cập nhật trạng thái: ${oldStatus} → ${newStatus}.`,
                                 });
 
+                                console.log('[BEFORE SAVE]', history.changedAt);
+
                                 const savedHistory = await historyRepository.save(history);
+
+                                console.log('[AFTER SAVE]', savedHistory.changedAt);
 
                                 return {
                                         message: 'Cập nhật trạng thái đơn hàng thành công',
