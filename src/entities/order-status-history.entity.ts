@@ -34,8 +34,8 @@ export class OrderStatusHistory {
         @Column({ type: 'text', nullable: true })
         note: string | null;
 
-        @CreateDateColumn({ type: 'timestamp', name: 'changed_at' })
-        changedAt: Date;
+        @Column({ type: 'datetime', name: 'changed_at' })
+        changedAt: string;
 
         @ManyToOne(() => Order, (order) => order.statusHistories, {
                 onDelete: 'RESTRICT',

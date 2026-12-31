@@ -140,6 +140,7 @@ export class OrderService {
                                         changedBy: userId,
                                         oldStatus: null,
                                         newStatus: 'ordered',
+                                        changedAt: this.getVietnamDateTime(),
                                         note: 'Tạo đơn hàng mới.',
                                 });
 
@@ -385,6 +386,23 @@ export class OrderService {
                 }
         }
 
+        private getVietnamDateTime(): string {
+                const parts = new Intl.DateTimeFormat('en-CA', {
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hourCycle: 'h23',
+                }).formatToParts(new Date());
+
+                const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+
+                return `${value.year}-${value.month}-${value.day} ${value.hour}:${value.minute}:${value.second}`;
+        }
+
         async updateOrderStatus(orderId: string, dto: UpdateOrderStatusDto, userId: string) {
                 if (!userId) {
                         throw new BadRequestException('Không xác định được tài khoản đăng nhập');
@@ -467,6 +485,7 @@ export class OrderService {
                                         changedBy: userId,
                                         oldStatus,
                                         newStatus,
+                                        changedAt: this.getVietnamDateTime(),
                                         note:
                                                 dto.note?.trim() ||
                                                 `Cập nhật trạng thái: ${oldStatus} → ${newStatus}.`,
