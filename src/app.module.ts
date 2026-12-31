@@ -98,8 +98,8 @@ import { index } from './entities/index';
                                         synchronize: false,
                                         autoLoadEntities: false,
 
-                                        timezone: '+07:00',
-                                        dateStrings: ['DATE', 'DATETIME'],
+                                        timezone: 'Z',
+                                        dateStrings: true,
                                         charset: 'utf8mb4',
 
                                         ssl: {
