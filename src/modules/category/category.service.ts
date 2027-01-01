@@ -96,7 +96,7 @@ export class CategoryService {
                 const category = this.categoryRepository.create({
                         categoryId: randomUUID(),
                         categoryName,
-                        stockStatus: CategoryStockStatus.IN_STOCK,
+                        stockStatus: dto.stock_status ?? CategoryStockStatus.IN_STOCK,
                         isActive: true,
                 });
 

@@ -1,4 +1,6 @@
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength, IsEnum } from 'class-validator';
+
+import { CategoryStockStatus } from '../../../entities/category.entity';
 
 export class CreateCategoryDto {
         @IsString({ message: 'Tên danh mục phải là chuỗi ký tự' })
@@ -9,6 +11,8 @@ export class CreateCategoryDto {
         category_name: string;
 
         @IsOptional()
-        @IsString({ message: 'Mô tả danh mục phải là chuỗi ký tự' })
-        description?: string;
+        @IsEnum(CategoryStockStatus, {
+                message: 'Trạng thái hàng không hợp lệ',
+        })
+        stock_status?: CategoryStockStatus;
 }
